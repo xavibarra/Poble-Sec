@@ -92,15 +92,11 @@ export default function Pressupost() {
   // Filtered budget and transactions
   const filteredBudget = useMemo(() => {
     if (filter === 'tots') return budget
-    if (filter === 'nit_pa_tomaquet') return budget.filter(b => b.event === 'nit_pa_tomaquet' || b.event === 'ambdues')
-    if (filter === 'sant_joan') return budget.filter(b => b.event === 'sant_joan' || b.event === 'ambdues')
     return budget.filter(b => b.event === filter)
   }, [budget, filter])
 
   const filteredTx = useMemo(() => {
     if (filter === 'tots') return transactions
-    if (filter === 'nit_pa_tomaquet') return transactions.filter(t => t.event === 'nit_pa_tomaquet' || t.event === 'ambdues')
-    if (filter === 'sant_joan') return transactions.filter(t => t.event === 'sant_joan' || t.event === 'ambdues')
     return transactions.filter(t => t.event === filter)
   }, [transactions, filter])
 

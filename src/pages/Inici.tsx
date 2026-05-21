@@ -48,9 +48,7 @@ function KpiCard({
 }) {
   return (
     <div className="card flex flex-col gap-1">
-      <span className="text-xs text-gray-400 uppercase tracking-wide">
-        {label}
-      </span>
+      <span className="text-xs text-gray-400 uppercase tracking-wide">{label}</span>
       <span className={`text-2xl font-bold ${color}`}>{value}</span>
       {sub && <span className="text-xs text-gray-500">{sub}</span>}
     </div>
@@ -63,6 +61,7 @@ function BalancePanel({
   cobros,
   barres,
   gastos,
+  sponsors,
   color,
 }: {
   title: string;
@@ -70,20 +69,18 @@ function BalancePanel({
   cobros: number;
   barres: number;
   gastos: number;
+  sponsors?: number;
   color: "green" | "blue";
 }) {
   const fmt = (n: number) =>
     n.toLocaleString("ca-ES", { style: "currency", currency: "EUR" });
-  const saldo = inicial + cobros + barres - gastos;
+  const saldo = inicial + cobros + barres + (sponsors ?? 0) - gastos;
   const accent = color === "green" ? "text-emerald-400" : "text-blue-400";
-  const border =
-    color === "green" ? "border-emerald-800/50" : "border-blue-800/50";
+  const border = color === "green" ? "border-emerald-800/50" : "border-blue-800/50";
   const bg = color === "green" ? "from-emerald-900/20" : "from-blue-900/20";
 
   return (
-    <div
-      className={`card bg-gradient-to-br ${bg} to-transparent border ${border} space-y-2`}
-    >
+    <div className={`card bg-gradient-to-br ${bg} to-transparent border ${border} space-y-2`}>
       <div className={`text-sm font-semibold ${accent}`}>{title}</div>
       <div className="space-y-1 text-sm">
         <div className="flex justify-between text-gray-400">
@@ -94,20 +91,26 @@ function BalancePanel({
           <span>+ Cobros</span>
           <span className="text-green-400">+{fmt(cobros)}</span>
         </div>
-        {barres > 0 && (
+        {barres !== 0 && (
           <div className="flex justify-between text-gray-400">
             <span>+ Barres (net)</span>
-            <span className="text-green-400">+{fmt(barres)}</span>
+            <span className={barres >= 0 ? "text-green-400" : "text-orange-400"}>
+              {barres >= 0 ? "+" : ""}{fmt(barres)}
+            </span>
+          </div>
+        )}
+        {sponsors !== undefined && sponsors > 0 && (
+          <div className="flex justify-between text-gray-400">
+            <span>+ Patrocinadors cobrats</span>
+            <span className="text-purple-400">+{fmt(sponsors)}</span>
           </div>
         )}
         <div className="flex justify-between text-gray-400">
-          <span>- Gastos</span>
-          <span className="text-orange-400">-{fmt(gastos)}</span>
+          <span>− Gastos</span>
+          <span className="text-orange-400">−{fmt(gastos)}</span>
         </div>
       </div>
-      <div
-        className={`flex justify-between items-center border-t pt-2 ${border}`}
-      >
+      <div className={`flex justify-between items-center border-t pt-2 ${border}`}>
         <span className="text-gray-300 font-semibold text-sm">Saldo actual</span>
         <span className={`text-xl font-bold ${saldo >= 0 ? accent : "text-red-400"}`}>
           {fmt(saldo)}
@@ -152,7 +155,6 @@ export default function Inici() {
   const totalSponsorsCobrats = sponsorsCobrats.reduce((s, t) => s + t.amount, 0);
   const totalSponsorsPendents = sponsorsPendents.reduce((s, t) => s + t.amount, 0);
 
-  // Barres: el canvi no compta — ingrés net = (efectiu - canvi) + targeta
   const barresNetEfectiu = barres.reduce((s, b) => s + (b.efectiu - b.canvi), 0);
   const barresTargeta = barres.reduce((s, b) => s + b.targeta, 0);
   const totalBarresNet = barresNetEfectiu + barresTargeta;
@@ -163,7 +165,7 @@ export default function Inici() {
     totalGastos +
     (saldoInicial ? saldoInicial.efectiu + saldoInicial.bancari : 0);
 
-  // Per mètode de pagament (per als panels de reconciliació)
+  // Per mètode de pagament (reconciliació)
   const cobrosEfectiu = cobros
     .filter((t) => t.payment_method === "efectiu")
     .reduce((s, t) => s + t.amount, 0);
@@ -238,7 +240,7 @@ export default function Inici() {
           label="Total ingressos"
           value={fmt(totalIngressos)}
           color="text-blue-400"
-          sub={`Cobros + Barres + Patrocinadors`}
+          sub="Cobros + Barres + Patrocinadors"
         />
         <KpiCard
           label="Total gastos"
@@ -308,11 +310,7 @@ export default function Inici() {
               >
                 Cancel·lar
               </button>
-              <button
-                type="submit"
-                className="btn-primary"
-                disabled={savingSaldo}
-              >
+              <button type="submit" className="btn-primary" disabled={savingSaldo}>
                 {savingSaldo ? "Guardant..." : "Guardar"}
               </button>
             </div>
@@ -332,6 +330,7 @@ export default function Inici() {
               inicial={saldoInicial?.bancari ?? 0}
               cobros={cobrosTargeta}
               barres={barresTargeta}
+              sponsors={totalSponsorsCobrats}
               gastos={gastosTargeta}
               color="blue"
             />
@@ -339,62 +338,69 @@ export default function Inici() {
         )}
       </div>
 
-      {/* Resum per esdeveniment */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {(["nit_pa_tomaquet", "sant_joan"] as const).map((ev) => {
-          const evTx = transactions.filter(
-            (t) => t.event === ev || t.event === "ambdues"
-          );
-          const evSponsors = sponsors.filter(
-            (s) => (s.event === ev || s.event === "ambdues") && s.collected
-          );
-          const evBarres = barres.filter(
-            (b) => b.event === ev || b.event === "ambdues"
-          );
-          const evCobros = evTx
-            .filter((t) => t.type === "cobro")
-            .reduce((s, t) => s + t.amount, 0);
-          const evGastos = evTx
-            .filter((t) => t.type === "gasto")
-            .reduce((s, t) => s + t.amount, 0);
-          const evSponsorsTotal = evSponsors.reduce((s, t) => s + t.amount, 0);
-          const evBarresNet = evBarres.reduce(
-            (s, b) => s + (b.efectiu - b.canvi) + b.targeta,
-            0
-          );
-          const evSaldo = evCobros + evSponsorsTotal + evBarresNet - evGastos;
-          return (
-            <div key={ev} className="card space-y-3">
-              <h2 className="font-semibold text-white">{EVENT_LABELS[ev]}</h2>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Cobros</span>
-                  <span className="text-blue-400 font-medium">{fmt(evCobros)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Barres (net)</span>
-                  <span className="text-green-400 font-medium">{fmt(evBarresNet)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Patrocinadors cobrats</span>
-                  <span className="text-purple-400 font-medium">{fmt(evSponsorsTotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Gastos</span>
-                  <span className="text-orange-400 font-medium">{fmt(evGastos)}</span>
-                </div>
-                <div className="flex justify-between border-t border-gray-800 pt-1 mt-1">
-                  <span className="text-gray-300 font-medium">Saldo</span>
-                  <span
-                    className={`font-bold ${evSaldo >= 0 ? "text-green-400" : "text-red-400"}`}
-                  >
-                    {fmt(evSaldo)}
-                  </span>
+      {/* Resum per esdeveniment — filtre ESTRICTE, sense double-counting d'ambdues */}
+      <div>
+        <h2 className="font-semibold text-white mb-3">Resum per esdeveniment</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {(["nit_pa_tomaquet", "sant_joan", "ambdues"] as const).map((ev) => {
+            const evTx = transactions.filter((t) => t.event === ev);
+            const evSponsors = sponsors.filter(
+              (s) => s.event === ev && s.collected
+            );
+            const evBarres = barres.filter((b) => b.event === ev);
+            const evCobros = evTx
+              .filter((t) => t.type === "cobro")
+              .reduce((s, t) => s + t.amount, 0);
+            const evGastos = evTx
+              .filter((t) => t.type === "gasto")
+              .reduce((s, t) => s + t.amount, 0);
+            const evSponsorsTotal = evSponsors.reduce((s, t) => s + t.amount, 0);
+            const evBarresNet = evBarres.reduce(
+              (s, b) => s + (b.efectiu - b.canvi) + b.targeta,
+              0
+            );
+            const evIngressos = evCobros + evSponsorsTotal + evBarresNet;
+            const evSaldo = evIngressos - evGastos;
+            return (
+              <div key={ev} className="card space-y-3">
+                <h3 className="font-semibold text-white text-sm">{EVENT_LABELS[ev]}</h3>
+                <div className="space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Cobros</span>
+                    <span className="text-blue-400 font-medium">{fmt(evCobros)}</span>
+                  </div>
+                  {evBarresNet !== 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Barres (net)</span>
+                      <span className="text-green-400 font-medium">{fmt(evBarresNet)}</span>
+                    </div>
+                  )}
+                  {evSponsorsTotal > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Patrocinadors</span>
+                      <span className="text-purple-400 font-medium">{fmt(evSponsorsTotal)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Gastos</span>
+                    <span className="text-orange-400 font-medium">{fmt(evGastos)}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-gray-800 pt-1 mt-1">
+                    <span className="text-gray-300 font-medium">Saldo</span>
+                    <span
+                      className={`font-bold ${evSaldo >= 0 ? "text-green-400" : "text-red-400"}`}
+                    >
+                      {fmt(evSaldo)}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+        <p className="text-xs text-gray-600 mt-2">
+          Cada targeta mostra únicament els moviments marcats com a aquell esdeveniment. Els d'«Ambdós» no es reparteixen entre els altres dos.
+        </p>
       </div>
 
       {/* Últimes transaccions */}
@@ -402,21 +408,10 @@ export default function Inici() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-semibold text-white">Últimes transaccions</h2>
           <div className="flex gap-3 text-xs">
-            <Link to="/cobros" className="text-blue-400 hover:text-blue-300">
-              + Cobro
-            </Link>
-            <Link to="/gastos" className="text-orange-400 hover:text-orange-300">
-              + Gasto
-            </Link>
-            <Link to="/barres" className="text-green-400 hover:text-green-300">
-              + Barres
-            </Link>
-            <Link
-              to="/patrocinadors"
-              className="text-purple-400 hover:text-purple-300"
-            >
-              + Patrocinador
-            </Link>
+            <Link to="/cobros" className="text-blue-400 hover:text-blue-300">+ Cobro</Link>
+            <Link to="/gastos" className="text-orange-400 hover:text-orange-300">+ Gasto</Link>
+            <Link to="/barres" className="text-green-400 hover:text-green-300">+ Barres</Link>
+            <Link to="/patrocinadors" className="text-purple-400 hover:text-purple-300">+ Patrocinador</Link>
           </div>
         </div>
 
@@ -440,8 +435,7 @@ export default function Inici() {
                   />
                   <div className="min-w-0">
                     <div className="text-sm text-gray-200 truncate">
-                      {t.description ||
-                        (t.type === "cobro" ? "Cobro" : "Gasto")}
+                      {t.description || (t.type === "cobro" ? "Cobro" : "Gasto")}
                     </div>
                     <div className="text-xs text-gray-500 flex items-center gap-1 flex-wrap">
                       <span>{t.date}</span>
@@ -454,13 +448,7 @@ export default function Inici() {
                         </>
                       )}
                       <span>·</span>
-                      <span
-                        className={
-                          t.payment_method === "efectiu"
-                            ? "text-emerald-500"
-                            : "text-blue-500"
-                        }
-                      >
+                      <span className={t.payment_method === "efectiu" ? "text-emerald-500" : "text-blue-500"}>
                         {t.payment_method === "efectiu" ? "Efectiu" : "Targeta"}
                       </span>
                     </div>
@@ -469,7 +457,7 @@ export default function Inici() {
                 <span
                   className={`font-semibold text-sm flex-shrink-0 ${t.type === "cobro" ? "text-blue-400" : "text-orange-400"}`}
                 >
-                  {t.type === "cobro" ? "+" : "-"}
+                  {t.type === "cobro" ? "+" : "−"}
                   {fmt(t.amount)}
                 </span>
               </div>
