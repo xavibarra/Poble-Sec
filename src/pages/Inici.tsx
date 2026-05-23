@@ -179,6 +179,14 @@ export default function Inici() {
     .filter((t) => t.payment_method === "targeta")
     .reduce((s, t) => s + t.amount, 0);
 
+  // Sponsors cobrats per mètode de pagament
+  const sponsorsEfectiu = sponsorsCobrats
+    .filter((s) => s.payment_method === "efectiu")
+    .reduce((s, t) => s + t.amount, 0);
+  const sponsorsTargeta = sponsorsCobrats
+    .filter((s) => s.payment_method === "targeta")
+    .reduce((s, t) => s + t.amount, 0);
+
   const fmt = (n: number) =>
     n.toLocaleString("ca-ES", { style: "currency", currency: "EUR" });
   const recent = transactions.slice(0, 8);
@@ -322,6 +330,7 @@ export default function Inici() {
               inicial={saldoInicial?.efectiu ?? 0}
               cobros={cobrosEfectiu}
               barres={barresNetEfectiu}
+              sponsors={sponsorsEfectiu}
               gastos={gastosEfectiu}
               color="green"
             />
@@ -330,7 +339,7 @@ export default function Inici() {
               inicial={saldoInicial?.bancari ?? 0}
               cobros={cobrosTargeta}
               barres={barresTargeta}
-              sponsors={totalSponsorsCobrats}
+              sponsors={sponsorsTargeta}
               gastos={gastosTargeta}
               color="blue"
             />

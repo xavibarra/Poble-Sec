@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import type { Sponsor, EventType } from '../types'
-import { EVENT_LABELS, EVENT_OPTIONS } from '../types'
+import type { Sponsor, EventType, PaymentMethod } from '../types'
+import { EVENT_LABELS, EVENT_OPTIONS, PAYMENT_METHOD_LABELS } from '../types'
 
 async function fetchSponsors(): Promise<Sponsor[]> {
   const { data, error } = await supabase
@@ -18,6 +18,7 @@ const emptyForm = {
   amount: '',
   event: 'nit_pa_tomaquet' as EventType,
   collected: false,
+  payment_method: 'targeta' as PaymentMethod,
   notes: '',
   date: new Date().toISOString().split('T')[0],
 }
@@ -47,6 +48,7 @@ export default function Patrocinadors() {
       amount: String(s.amount),
       event: s.event,
       collected: s.collected,
+      payment_method: s.payment_method,
       notes: s.notes ?? '',
       date: s.date,
     })
@@ -65,6 +67,7 @@ export default function Patrocinadors() {
       amount,
       event: form.event,
       collected: form.collected,
+      payment_method: form.payment_method,
       notes: form.notes.trim() || null,
       date: form.date,
     }
@@ -74,6 +77,7 @@ export default function Patrocinadors() {
     setSaving(false)
     if (dbErr) { setError(dbErr.message); return }
     qc.invalidateQueries({ queryKey: ['sponsors'] })
+    qc.invalidateQueries({ queryKey: ['sponsors-collected'] })
     setShowForm(false)
     setEditing(null)
   }
@@ -81,6 +85,7 @@ export default function Patrocinadors() {
   const toggleCollected = async (s: Sponsor) => {
     await supabase.from('sponsors').update({ collected: !s.collected }).eq('id', s.id)
     qc.invalidateQueries({ queryKey: ['sponsors'] })
+    qc.invalidateQueries({ queryKey: ['sponsors-collected'] })
   }
 
   const handleDelete = async (id: string) => {
@@ -89,6 +94,7 @@ export default function Patrocinadors() {
     await supabase.from('sponsors').delete().eq('id', id)
     setDeleting(null)
     qc.invalidateQueries({ queryKey: ['sponsors'] })
+    qc.invalidateQueries({ queryKey: ['sponsors-collected'] })
   }
 
   const fmt = (n: number) => n.toLocaleString('ca-ES', { style: 'currency', currency: 'EUR' })
@@ -184,6 +190,29 @@ export default function Patrocinadors() {
               </div>
             </div>
 
+            {/* Mètode de pagament */}
+            <div>
+              <label className="label">Forma de cobrament *</label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['efectiu', 'targeta'] as PaymentMethod[]).map(method => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, payment_method: method }))}
+                    className={`py-2.5 px-4 rounded-lg text-sm font-medium border transition-all ${
+                      form.payment_method === method
+                        ? method === 'efectiu'
+                          ? 'bg-emerald-600 border-emerald-500 text-white'
+                          : 'bg-blue-600 border-blue-500 text-white'
+                        : 'bg-gray-800 border-gray-700 text-gray-400 hover:border-gray-500'
+                    }`}
+                  >
+                    {method === 'efectiu' ? '💵 ' : '💳 '}{PAYMENT_METHOD_LABELS[method]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div>
               <label className="label">Notes</label>
               <input
@@ -231,7 +260,7 @@ export default function Patrocinadors() {
           <p className="text-gray-500 text-center py-8">Encara no hi ha patrocinadors.</p>
         ) : (
           <div className="overflow-x-auto -mx-4 sm:mx-0">
-            <table className="w-full text-sm min-w-[600px]">
+            <table className="w-full text-sm min-w-[640px]">
               <thead>
                 <tr className="border-b border-gray-800 text-gray-400 text-xs uppercase">
                   <th className="text-left py-2 px-4">Patrocinador</th>
@@ -239,6 +268,7 @@ export default function Patrocinadors() {
                   <th className="text-left py-2 px-4">Data</th>
                   <th className="text-right py-2 px-4">Import</th>
                   <th className="text-center py-2 px-4">Cobrat</th>
+                  <th className="text-left py-2 px-4">Pagament</th>
                   <th className="text-left py-2 px-4">Notes</th>
                   <th className="py-2 px-4"></th>
                 </tr>
@@ -273,7 +303,16 @@ export default function Patrocinadors() {
                         )}
                       </button>
                     </td>
-                    <td className="py-2.5 px-4 text-gray-500 text-xs max-w-[160px] truncate">{s.notes || '—'}</td>
+                    <td className="py-2.5 px-4">
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                        s.payment_method === 'efectiu'
+                          ? 'bg-emerald-900/30 text-emerald-400'
+                          : 'bg-blue-900/30 text-blue-400'
+                      }`}>
+                        {s.payment_method === 'efectiu' ? 'Efectiu' : 'Targeta'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-gray-500 text-xs max-w-[140px] truncate">{s.notes || '—'}</td>
                     <td className="py-2.5 px-4 text-right whitespace-nowrap">
                       <button onClick={() => openEdit(s)} className="text-gray-500 hover:text-gray-300 text-xs mr-2 transition-colors">
                         Editar

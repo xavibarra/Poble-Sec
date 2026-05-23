@@ -50,6 +50,7 @@ export interface Sponsor {
   amount: number
   event: EventType
   collected: boolean
+  payment_method: PaymentMethod
   notes: string | null
   date: string
   created_at: string
